@@ -47,6 +47,7 @@ export async function loadPage() {
   await loadArea();
 }
 await loadPage();
+import('./utils/consent.js').then((mod) => mod.default());
 
 (function da() {
   const { searchParams } = new URL(window.location.href);
