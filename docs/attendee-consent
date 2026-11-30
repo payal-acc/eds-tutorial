@@ -1,0 +1,47 @@
+# Attendee consent management: done vs expected
+
+Scope: registration consent only. Cookie consent (TrustArc) is separate.
+References: topic 27 (registration consent), VEP attendee consent POC summary (2026-11-27), event data brief (2026-11-24).
+
+## SAP's current behaviour (VEP)
+
+- Consent is shown and recorded in SAP's Form.io form (`forms.services.sap.com`) and the SAP consent/SMC/CRM backend.
+- Texts, translations, versions and linked documents come from SAP's consent service (`/api/gdpr`), not from page authors.
+- Country rules (none / one checkbox / per-channel Email and Phone) live in SAP's form logic.
+- AEM only passes per-event switches (`consentSettings`) and a partner list. It never stores consent records or handles withdrawal.
+- TrustArc gates analytics only, not registration consent.
+
+## Done in the repo
+
+1. `blocks/register` renders consent from `GET /api/consent?country=…` (text, checkboxes, version, `requiredFields`). The backend is not in this repo.
+2. Submit is blocked until consent for the selected country has loaded; consent is re-fetched on country change and on a consent 422.
+3. `POST /api/register` sends `{ version, country, accepted: [ids] }` with the CSRF token.
+4. The Form.io path (`blocks/registration`, `tools/registration`) generates consent fields from `catalogue.tsv`: terms, marketing, partner, channels, public profile, health.
+5. Health consent is derived from health answers and never pre-ticked.
+6. `tnc_version` and `consent_version` are stored as hidden fields from the event settings sheet.
+7. TrustArc cookie (`cmapi_cookie_privacy`) gates campaign attribution and data-layer events; nothing is stored or pushed when consent is pending or declined.
+8. No withdrawal handling (matches SAP: handled by SAP's unsubscribe link and preference centre).
+
+## To do to match SAP behaviour
+
+1. **Decide the consent source.** Embed SAP's form (topic 27 Option A), or confirm that `/api/consent` proxies SAP's `/api/gdpr` and applies the country rules. Owner: SAP backend / forms team.
+2. **Use SAP's consent names:** `EepEventHealth`, `EepEventProfile`, `EepShareMyData3rdParties`, `SapComGeneralMarketing`, `communicationChannels`. Replace `consent_terms`, `consent_marketing`, `consent_partner` and the other catalogue IDs.
+3. **Take texts, translations, versions and document links from SAP.** Remove stand-in labels from `catalogue.tsv`.
+4. **Apply country rules:** none (for example US, India), one checkbox, or per-channel Email and Phone (for example Germany, France). Replace the single yes/no radio shown to everyone.
+5. **Read per-event switches from page metadata:** `eventProfileConsentStatement`, `personalDataConsentStatement`, `partnerDataSharingConsentStatement`, and the partner list (`$partner_list$`). Replace the `optional_fields` mechanism for consents.
+6. **Send a full consent record per consent:** name, version (`lastConsentModified`), yes/no, channels, locale. The server adds the timestamp.
+7. **Event T&C:** per-event document link and version in event settings, required for in-person events, version stored with each registration.
+8. **Health consent:** SAP pre-ticks it and words it as implied; the repo does not. Raise with SAP privacy and record the decision.
+9. **Keep TrustArc separate.** Use it only for analytics and data-layer gating. Do not use it as consent for registration data. Confirm with SAP privacy whether `campaign_code` depends on cookie consent or on registration consent.
+10. **Use VEP field names** in the data layer and attribution (`formName`, `campaignCode`, `interestItem`, `LANDING_URL`).
+11. **Do not submit live data by default.** Set `registration-submit` to `off` unless a real submit is intended.
+12. **Tests:** per country group (none / one box / per channel), partner list with and without sponsors, T&C required, record contents, and decline behaviour.
+
+## Open questions (SAP)
+
+- Q1: Where are consent records stored today, and after SMC is retired?
+- Is `/api/consent` backed by SAP's service, and how is it authenticated?
+- Who maintains the country rule table?
+- Withdrawal: which systems must be told, and how?
+- Is the pre-ticked health consent, and no marketing consent in the US and India, intended?
+- Partner list changes after registration opens: is re-consent needed?
