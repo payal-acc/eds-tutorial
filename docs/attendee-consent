@@ -11,7 +11,7 @@ References: topic 27 (registration consent), VEP attendee consent POC summary (2
 - AEM only passes per-event switches (`consentSettings`) and a partner list. It never stores consent records or handles withdrawal.
 - TrustArc gates analytics only, not registration consent.
 
-## Done in the repo
+## Done in the POC for registration 
 
 1. `blocks/register` renders consent from `GET /api/consent?country=…` (text, checkboxes, version, `requiredFields`). The backend is not in this repo.
 2. Submit is blocked until consent for the selected country has loaded; consent is re-fetched on country change and on a consent 422.
