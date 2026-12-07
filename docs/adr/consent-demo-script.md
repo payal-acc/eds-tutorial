@@ -48,7 +48,7 @@ Open these tabs and load each one once, so nothing is slow during the demo:
 3. Our consents sheet (data view) – https://main--eds-tutorial--payal-acc.aem.page/events/consents.json
 4. Our event form sheet (data view) – https://main--eds-tutorial--payal-acc.aem.page/events/demo-2026/registration-form.json
 5. Our DA folder – https://da.live/#/payal-acc/eds-tutorial/events
-6. GitHub repo, branch POC-consent-management – https://github.com/payal-acc/eds-tutorial/tree/POC-consent-management/blocks/registration
+6. GitHub repo, branch main – https://github.com/payal-acc/eds-tutorial/tree/main/blocks/registration
 7. SAP's consent service (public, read-only) – https://forms.services.sap.com/api/gdpr/en_us?name=SapComGeneralMarketing
 
 Also:
@@ -144,8 +144,7 @@ Questions for the client:
 2. **Records:** where should consent records go (SAP's forms service, CRM, consent store), and will the event ID and T&C version be stored with them?
 3. **T&C:** who writes and approves each event's T&C? Is there a template, and is it one per event or per series?
 4. **Country rules:** who maintains SAP's official country rule table, so we use the full list, not our 13-country sample?
-5. **Double opt-in:** for Germany and similar countries, who sends the confirmation email?
-6. **Health consent:** is it intended that it's ticked by default with no visible checkbox?
+
 
 ## If something goes wrong
 - **The form doesn't appear:** one of the sheets probably isn't previewed. I show the sheet data in tabs 3 and 4 and reload.
