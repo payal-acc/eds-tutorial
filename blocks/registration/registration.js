@@ -3,7 +3,6 @@ import { getConfig } from '../../scripts/ak.js';
 const COUNTRIES = 'AF AL DZ AS AD AO AI AG AR AM AW AU AT AZ BS BH BD BB BE BZ BJ BM BT BO BA BW BV BR IO BN BG BF BI KH CM CA CV KY CF TD CL CN CX CC CO KM CG CD CK CR CI HR CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FK FO FJ FI FR GF PF TF GA GM GE DE GH GI GR GL GD GP GU GT GN GW GY HT VA HN HK HU IS IN ID IQ IE IL IT JM JP JO KZ KE KI KR KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MQ MR MU YT MX FM MD MC MN ME MS MA MZ NA NR NP NL NC NZ NI NE NG NU NF MK MP NO OM PK PW PS PA PG PY PE PH PN PL PT PR QA RE RO RW SH KN PM WS SM ST SA SN RS SC SL SG SK SI SB SO ZA ES LK SR SJ SE CH TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UY UZ VU VE VN VG VI WF EH YE ZM ZW'.split(' ');
 
 const LABELS = {
-  select: 'Please select',
   required: 'This field is required.',
   invalid: 'Please enter a valid value.',
   email: 'Email',
@@ -59,12 +58,13 @@ function pickLocale(rows, name, lang) {
   return matches.find((r) => short(r.locale) === short(lang)) || matches.find((r) => short(r.locale) === 'en') || matches[0];
 }
 
-function buildControl(field, options, t) {
+function buildControl(field, options) {
   const { id, type } = field;
   const required = field.required?.toLowerCase() === 'yes';
   const base = { id: `reg-${id}`, name: id, required, 'aria-describedby': `reg-${id}-error` };
   if (type === 'select' || type === 'country') {
-    const select = create('select', base, create('option', { value: '' }, t('select')));
+    // The empty first option keeps the floating label inside the field until a value is picked.
+    const select = create('select', base, create('option', { value: '' }));
     options.forEach((o) => select.append(create('option', { value: o.value }, o.label)));
     return select;
   }
@@ -81,7 +81,7 @@ function buildControl(field, options, t) {
   return create('input', { ...base, type: ['email', 'tel'].includes(type) ? type : 'text', 'data-pattern': field.pattern || undefined });
 }
 
-function buildField(field, sheets, lang, t) {
+function buildField(field, sheets, lang) {
   const { id, type, label } = field;
   if (type === 'hidden') return create('input', { type: 'hidden', name: id, value: field.default || '' });
   let options = (sheets.options || []).filter((o) => o.list === field.options);
@@ -91,15 +91,16 @@ function buildField(field, sheets, lang, t) {
       .sort((a, b) => a.label.localeCompare(b.label, lang));
   }
   const group = ['radio', 'checkboxes'].includes(type);
-  const wide = group || type === 'textarea';
+  const wide = group || type === 'textarea' || field.width?.toLowerCase() === 'full';
   const required = field.required?.toLowerCase() === 'yes';
   const caption = create(group ? 'legend' : 'label', group ? {} : { for: `reg-${id}` }, label);
   if (required) caption.classList.add('is-required');
+  const classes = ['reg-field', `reg-${type}`, wide && 'is-wide', !group && 'reg-float'].filter(Boolean);
   const wrapper = create(
     group ? 'fieldset' : 'div',
-    { class: `reg-field reg-${type}${wide ? ' is-wide' : ''}`, 'data-field': id, 'data-required': required ? 'true' : undefined, 'data-show-when': field['show-when'] || undefined },
+    { class: classes.join(' '), 'data-field': id, 'data-required': required ? 'true' : undefined, 'data-show-when': field['show-when'] || undefined },
     caption,
-    buildControl(field, options, t),
+    buildControl(field, options),
     create('p', { class: 'reg-error', id: `reg-${id}-error`, 'aria-live': 'polite' }),
   );
   return wrapper;
@@ -279,7 +280,7 @@ export default async function init(el) {
   const formEl = create('form', { class: 'reg-form', novalidate: true });
   const groups = new Map();
   (form.fields || form.data || []).forEach((field) => {
-    const node = buildField(field, form, lang, t);
+    const node = buildField(field, form, lang);
     if (field.type === 'hidden') {
       formEl.append(node);
       return;
@@ -299,6 +300,10 @@ export default async function init(el) {
   const refreshMarketing = () => buildMarketing(marketing, country?.value, ctx);
   country?.addEventListener('change', refreshMarketing);
   formEl.addEventListener('change', () => applyConditions(formEl));
+  // Floats the label onto the border once a field has a value.
+  const markValue = ({ target }) => target.closest('.reg-float')?.classList.toggle('has-value', !!target.value);
+  formEl.addEventListener('input', markValue);
+  formEl.addEventListener('change', markValue);
   formEl.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!validate(formEl, t)) return;
