@@ -1,7 +1,3 @@
-Here's the consent management demo script, in the same format and voice as your colleague's UDEX script. Everything in it is based on what we built and checked together. Copy it into a Word document; the tables paste in as Word tables.
-
----
-
 # Consent Management – POC 1 demo script
 SAP events on AEM Edge Delivery Services, Document Authoring (DA) and Author Kit.
 Repo payal-acc/eds-tutorial,
