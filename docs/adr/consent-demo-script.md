@@ -1,7 +1,7 @@
 # Consent Management – POC 1 demo script
 SAP events on AEM Edge Delivery Services, Document Authoring (DA) and Author Kit.
 Repo payal-acc/eds-tutorial,
-branch POC-consent-management,
+branch main,
 scope: requirement 9, POC 1 (marketing consent and event T&Cs).
 
 ## What is in this document
