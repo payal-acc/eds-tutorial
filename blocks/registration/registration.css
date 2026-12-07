@@ -1,0 +1,279 @@
+/* Colours and sizes match SAP's registration form on events.sap.com. */
+.registration {
+  --reg-text: #223548;
+  --reg-label: #475e75;
+  --reg-border: #5b738b;
+  --reg-focus: #0040b0;
+  --reg-link: #0057d2;
+  --reg-check: #0070f2;
+  --reg-check-bg: #ebf8ff;
+  --reg-error: #d20a0a;
+  --reg-error-border: #ee3939;
+  --reg-ring: #002a86;
+
+  max-width: var(--grid-container-width);
+  margin: 0 auto;
+  color: #000;
+  font-family: "72 Brand Variable", "72", arial, helvetica, sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+
+  a {
+    color: var(--reg-link);
+    text-decoration: underline;
+  }
+
+  .reg-note {
+    margin: 0 0 var(--spacing-l);
+    padding: var(--spacing-m) var(--spacing-l);
+    border: 1px solid var(--reg-check);
+    border-radius: 8px;
+    background: var(--reg-check-bg);
+  }
+
+  .reg-group {
+    display: grid;
+    gap: var(--spacing-l);
+    margin: 0 0 var(--spacing-xl);
+    padding: 0;
+    border: 0;
+
+    > legend {
+      margin-bottom: var(--spacing-m);
+      padding: 0;
+      font-size: 20px;
+      font-weight: 500;
+      line-height: 28px;
+    }
+  }
+
+  .reg-field {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+
+    &[hidden] {
+      display: none;
+    }
+
+    > legend {
+      margin-bottom: var(--spacing-s);
+      padding: 0;
+      color: var(--reg-text);
+    }
+  }
+
+  /* Floating label: inside the field when empty, on the border when focused or filled */
+  .reg-float > label {
+    position: absolute;
+    top: 9px;
+    left: 12px;
+    z-index: 1;
+    max-width: calc(100% - 48px);
+    overflow: hidden;
+    color: var(--reg-label);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    transition: top 0.2s, font-size 0.2s;
+  }
+
+  .reg-float:focus-within > label,
+  .reg-float.has-value > label,
+  .reg-float:has(:autofill) > label {
+    top: -9px;
+    left: 9px;
+    padding: 0 4px 2px;
+    background: #fff;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .is-required::after {
+    content: ' *';
+  }
+
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    height: 42px;
+    margin: 0;
+    padding: 9px 12px;
+    border: 1px solid var(--reg-border);
+    border-radius: 4px;
+    background: #fff;
+    color: var(--reg-text);
+    font: inherit;
+
+    &:focus {
+      border-color: var(--reg-focus);
+      outline: none;
+      box-shadow: 0 0 0 1px var(--reg-focus);
+    }
+  }
+
+  select {
+    appearance: none;
+    padding-right: 40px;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23475e75' d='M8 11.5a.75.75 0 0 1-.53-.22l-4.5-4.5a.75.75 0 0 1 1.06-1.06L8 9.69l3.97-3.97a.75.75 0 1 1 1.06 1.06l-4.5 4.5A.75.75 0 0 1 8 11.5z'/%3E%3C/svg%3E") no-repeat right 12px center / 16px;
+  }
+
+  textarea {
+    height: auto;
+    min-height: 96px;
+    resize: vertical;
+  }
+
+  .has-error :is(input, select, textarea):not([type='checkbox'], [type='radio']) {
+    border-color: var(--reg-error-border);
+
+    &:focus {
+      box-shadow: 0 0 0 1px var(--reg-error-border);
+    }
+  }
+
+  .reg-error {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    margin: 0;
+    padding-left: 12px;
+    color: var(--reg-error);
+    font-size: 12px;
+    line-height: 16px;
+
+    &::before {
+      content: '';
+      flex-shrink: 0;
+      width: 16px;
+      height: 16px;
+      background: currentcolor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zm3.03 9.97a.75.75 0 1 1-1.06 1.06L8 9.06l-1.97 1.97a.75.75 0 0 1-1.06-1.06L6.94 8 4.97 6.03a.75.75 0 0 1 1.06-1.06L8 6.94l1.97-1.97a.75.75 0 1 1 1.06 1.06L9.06 8z'/%3E%3C/svg%3E") no-repeat center / contain;
+    }
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  /* Checkboxes and radio buttons */
+  .reg-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-s) var(--spacing-l);
+  }
+
+  .reg-choice {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    color: #000;
+    cursor: pointer;
+
+    input {
+      flex-shrink: 0;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      margin: 0;
+      border: 1px solid var(--reg-border);
+      border-radius: 4px;
+      background: #fff no-repeat center / 16px;
+      cursor: pointer;
+
+      &:checked {
+        border-color: var(--reg-check);
+        background-color: var(--reg-check-bg);
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%230070f2' d='M5.83 13c-.24 0-.46-.12-.61-.31l-3.03-3.9a.8.8 0 0 1 1.26-.98l2.43 3.13 6.73-7.67a.8.8 0 1 1 1.2 1.06l-7.37 8.4a.8.8 0 0 1-.6.27z'/%3E%3C/svg%3E");
+      }
+
+      &[type='radio'] {
+        border-radius: 50%;
+
+        &:checked {
+          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='5' fill='%230070f2'/%3E%3C/svg%3E");
+        }
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--reg-ring);
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  .has-error .reg-choice input {
+    border-color: var(--reg-error-border);
+  }
+
+  .reg-consent-text {
+    margin: 0;
+  }
+
+  .reg-marketing {
+    display: grid;
+    gap: var(--spacing-s);
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .reg-submit {
+    height: 42px;
+    padding: 0 var(--spacing-l);
+    border: 1px solid var(--reg-link);
+    border-radius: 8px;
+    background: var(--reg-link);
+    color: #fff;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--reg-focus);
+      background: var(--reg-focus);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--reg-ring);
+      outline-offset: 2px;
+    }
+  }
+
+  .reg-done h2 {
+    font-size: 28px;
+    font-weight: 500;
+  }
+
+  .reg-record {
+    overflow: auto;
+    padding: var(--spacing-l);
+    border-radius: 8px;
+    background: #f5f6f7;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  @media (width >= 900px) {
+    .reg-group {
+      grid-template-columns: 1fr 1fr;
+
+      > legend,
+      .is-wide {
+        grid-column: 1 / -1;
+      }
+    }
+
+    .reg-consent {
+      grid-template-columns: 1fr;
+    }
+  }
+}
