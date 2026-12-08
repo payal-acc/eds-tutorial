@@ -1,4 +1,8 @@
-import { getConfig } from '../../scripts/ak.js';
+import { getConfig, loadStyle } from '../../scripts/ak.js';
+import loadScript from '../../scripts/utils/script.js';
+
+// Form.io's open-source renderer, kept in the repo so nothing loads from other servers.
+const FORMIO = new URL('../../deps/formio/5.7.3/', import.meta.url).href;
 
 const COUNTRIES = 'AF AL DZ AS AD AO AI AG AR AM AW AU AT AZ BS BH BD BB BE BZ BJ BM BT BO BA BW BV BR IO BN BG BF BI KH CM CA CV KY CF TD CL CN CX CC CO KM CG CD CK CR CI HR CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FK FO FJ FI FR GF PF TF GA GM GE DE GH GI GR GL GD GP GU GT GN GW GY HT VA HN HK HU IS IN ID IQ IE IL IT JM JP JO KZ KE KI KR KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MQ MR MU YT MX FM MD MC MN ME MS MA MZ NA NR NP NL NC NZ NI NE NG NU NF MK MP NO OM PK PW PS PA PG PY PE PH PN PL PT PR QA RE RO RW SH KN PM WS SM ST SA SN RS SC SL SG SK SI SB SO ZA ES LK SR SJ SE CH TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UY UZ VU VE VN VG VI WF EH YE ZM ZW'.split(' ');
 
@@ -14,6 +18,7 @@ const LABELS = {
 };
 
 const SAP_CONSENT = 'SapComGeneralMarketing';
+const CONSENT_KEYS = ['EventTerms', SAP_CONSENT, 'communicationChannels', 'submit'];
 const NAMES = ['fields', 'options', 'labels', 'consents', 'countries'];
 
 async function getSheets(path) {
@@ -37,20 +42,16 @@ function readConfig(el) {
 
 const create = (tag, attrs = {}, ...children) => {
   const node = document.createElement(tag);
-  Object.entries(attrs).forEach(([k, v]) => { if (v !== undefined && v !== false) node.setAttribute(k, v === true ? '' : v); });
+  Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
   node.append(...children.filter(Boolean));
   return node;
 };
 
-// Turns "I agree to the [Terms]." into text with the bracketed part linked.
-function withLink(text = '', href = '') {
-  const span = create('span');
-  text.split(/(\[[^\]]+\])/).forEach((part) => {
-    const label = part.match(/^\[(.+)\]$/)?.[1];
-    span.append(label && href ? create('a', { href, target: '_blank', rel: 'noopener' }, label) : label || part);
-  });
-  return span;
-}
+const esc = (s = '') => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const plain = (text) => text?.replace(/\[([^\]]+)\]/g, '$1');
+
+// Turns "I agree to the [Terms]." into safe HTML with the bracketed part linked.
+const withLink = (text = '', href = '') => esc(text).replace(/\[([^\]]+)\]/g, (_, label) => (href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${label}</a>` : label));
 
 function pickLocale(rows, name, lang) {
   const matches = rows.filter((r) => r.name === name);
@@ -58,164 +59,132 @@ function pickLocale(rows, name, lang) {
   return matches.find((r) => short(r.locale) === short(lang)) || matches.find((r) => short(r.locale) === 'en') || matches[0];
 }
 
-function buildControl(field, options) {
-  const { id, type } = field;
-  const required = field.required?.toLowerCase() === 'yes';
-  const base = { id: `reg-${id}`, name: id, required, 'aria-describedby': `reg-${id}-error` };
-  if (type === 'select' || type === 'country') {
-    // The empty first option keeps the floating label inside the field until a value is picked.
-    const select = create('select', base, create('option', { value: '' }));
-    options.forEach((o) => select.append(create('option', { value: o.value }, o.label)));
-    return select;
-  }
-  if (type === 'radio' || type === 'checkboxes') {
-    const kind = type === 'radio' ? 'radio' : 'checkbox';
-    return create('div', { class: 'reg-choices', role: kind === 'radio' ? 'radiogroup' : 'group' }, ...options.map((o, i) => create(
-      'label',
-      { class: 'reg-choice' },
-      create('input', { type: kind, name: id, value: o.value, id: i ? undefined : base.id, required: kind === 'radio' && required }),
-      o.label,
-    )));
-  }
-  if (type === 'textarea') return create('textarea', { ...base, rows: 4 });
-  return create('input', { ...base, type: ['email', 'tel'].includes(type) ? type : 'text', 'data-pattern': field.pattern || undefined });
+const ruleOf = (rules, country) => (rules.find((r) => r.country === country) || rules.find((r) => r.country === '*'))?.rule || 'checkbox';
+
+// Form.io condition (JSON Logic) that is true when the selected country uses the given rule.
+function whenRule(rules, rule) {
+  const country = { var: 'data.country' };
+  const listed = (match) => rules.filter((r) => r.country !== '*' && match(r.rule)).map((r) => r.country);
+  const test = ruleOf(rules, '*') === rule
+    ? { '!': { in: [country, listed((r) => r !== rule)] } }
+    : { in: [country, listed((r) => r === rule)] };
+  return { json: { and: [{ '!!': country }, test] } };
 }
 
-function buildField(field, sheets, lang) {
-  const { id, type, label } = field;
-  if (type === 'hidden') return create('input', { type: 'hidden', name: id, value: field.default || '' });
-  let options = (sheets.options || []).filter((o) => o.list === field.options);
+// One row of the "fields" sheet becomes one Form.io component.
+function toComponent(field, sheets, lang) {
+  const { id: key, type, label } = field;
+  const required = field.required?.toLowerCase() === 'yes';
+  let values = (sheets.options || [])
+    .filter((o) => o.list === field.options)
+    .map((o) => ({ value: o.value, label: o.label }));
   if (type === 'country') {
     const names = new Intl.DisplayNames([lang], { type: 'region' });
-    options = COUNTRIES.map((value) => ({ value, label: names.of(value) }))
+    values = COUNTRIES.map((value) => ({ value, label: names.of(value) }))
       .sort((a, b) => a.label.localeCompare(b.label, lang));
   }
-  const group = ['radio', 'checkboxes'].includes(type);
-  const wide = group || type === 'textarea' || field.width?.toLowerCase() === 'full';
-  const required = field.required?.toLowerCase() === 'yes';
-  const caption = create(group ? 'legend' : 'label', group ? {} : { for: `reg-${id}` }, label);
-  if (required) caption.classList.add('is-required');
-  const classes = ['reg-field', `reg-${type}`, wide && 'is-wide', !group && 'reg-float'].filter(Boolean);
-  const wrapper = create(
-    group ? 'fieldset' : 'div',
-    { class: classes.join(' '), 'data-field': id, 'data-required': required ? 'true' : undefined, 'data-show-when': field['show-when'] || undefined },
-    caption,
-    buildControl(field, options),
-    create('p', { class: 'reg-error', id: `reg-${id}-error`, 'aria-live': 'polite' }),
-  );
-  return wrapper;
-}
-
-function getValues(form) {
-  const data = new FormData(form);
-  const multi = new Set([...form.querySelectorAll('.reg-checkboxes input, [name="communicationChannels"]')].map((i) => i.name));
-  return [...new Set(data.keys())].reduce((acc, key) => {
-    acc[key] = multi.has(key) ? data.getAll(key) : data.get(key);
-    return acc;
-  }, {});
-}
-
-// Shows or hides fields whose "show-when" condition (e.g. "diet_opt=yes") depends on other answers.
-// Repeats until nothing changes, so a field that depends on a hidden field is hidden too.
-function applyConditions(form) {
-  const wraps = [...form.querySelectorAll('[data-show-when]')];
-  for (let pass = 0; pass < 10; pass += 1) {
-    const values = getValues(form);
-    const toggled = wraps.filter((wrap) => {
-      const [key, expected] = wrap.dataset.showWhen.split('=').map((s) => s.trim());
-      const val = values[key];
-      const show = Array.isArray(val) ? val.includes(expected) : val === expected;
-      if (wrap.hidden === !show) return false;
-      wrap.hidden = !show;
-      wrap.querySelectorAll('input, select, textarea').forEach((i) => { i.disabled = !show; });
-      return true;
-    });
-    if (!toggled.length) return;
-  }
-}
-
-function validate(form, t) {
-  let first;
-  form.querySelectorAll('.reg-field').forEach((wrap) => {
-    if (wrap.hidden) return;
-    const inputs = [...wrap.querySelectorAll('input, select, textarea')];
-    const error = wrap.querySelector('.reg-error');
-    let message = '';
-    if (inputs[0]?.type === 'checkbox' && wrap.dataset.required === 'true' && !inputs.some((i) => i.checked)) {
-      message = t('required');
-    } else {
-      // Patterns are checked here, not with the pattern attribute, so authors can use
-      // the regular expressions they already have (the attribute rejects many of them).
-      const badPattern = (i) => {
-        if (!i.value || !i.dataset.pattern) return false;
-        try {
-          return !new RegExp(i.dataset.pattern).test(i.value);
-        } catch {
-          return false;
-        }
-      };
-      const bad = inputs.find((i) => !i.checkValidity() || badPattern(i));
-      if (bad) message = bad.validity.valueMissing ? t('required') : t('invalid');
-    }
-    error.textContent = message;
-    wrap.classList.toggle('has-error', !!message);
-    inputs.forEach((i) => i.setAttribute('aria-invalid', !!message));
-    if (message && !first) [first] = inputs;
-  });
-  first?.focus();
-  return !first;
-}
-
-function buildMarketing(container, country, ctx) {
-  const { rules, consent, t } = ctx;
-  const rule = (rules.find((r) => r.country === country) || rules.find((r) => r.country === '*'))?.rule || 'checkbox';
-  container.dataset.rule = rule;
-  container.replaceChildren();
-  if (!country || rule === 'none' || !consent) return;
-  const field = (name, label, value) => create(
-    'label',
-    { class: 'reg-choice' },
-    create('input', { type: 'checkbox', name, value }),
+  const [when, eq] = (field['show-when'] || '').split('=').map((s) => s.trim());
+  const base = {
+    key,
     label,
-  );
-  if (rule === 'channels') {
-    container.append(
-      create('p', { class: 'reg-consent-text' }, withLink(consent['channels-text'], consent.document)),
-      create('div', { class: 'reg-choices' }, field('communicationChannels', t('email'), 'email'), field('communicationChannels', t('phone'), 'phone')),
-    );
-    return;
-  }
-  container.append(field(SAP_CONSENT, withLink(consent.text, consent.document), 'yes'));
+    input: true,
+    validate: { required },
+    customClass: field.width?.toLowerCase() === 'full' ? 'reg-wide' : '',
+    conditional: when ? { show: true, when, eq } : {},
+  };
+  if (type === 'hidden') return { key, type: 'hidden', input: true, defaultValue: field.default || '' };
+  if (type === 'select' || type === 'country') return { ...base, type: 'select', widget: 'html5', dataSrc: 'values', data: { values } };
+  if (type === 'radio') return { ...base, type: 'radio', inline: true, values };
+  if (type === 'checkboxes') return { ...base, type: 'selectboxes', inline: true, values };
+  if (type === 'textarea') return { ...base, type: 'textarea', rows: 4, placeholder: ' ' };
+  return {
+    ...base,
+    type: type === 'email' ? 'email' : 'textfield',
+    inputType: type === 'tel' ? 'tel' : 'text',
+    placeholder: ' ',
+    validate: { required, pattern: field.pattern || '' },
+  };
 }
 
-function buildConsents(ctx) {
-  const { consents, config, lang, t } = ctx;
+function consentComponents(ctx) {
+  const {
+    config, consents, rules, lang, t,
+  } = ctx;
+  const marketing = pickLocale(consents, SAP_CONSENT, lang);
   const notice = pickLocale(consents, 'PrivacyNotice', lang);
   const terms = pickLocale(consents, 'EventTerms', lang);
-  const fieldset = create('fieldset', { class: 'reg-group reg-consent' }, create('legend', {}, t('consent')));
-  const marketing = create('div', { class: 'reg-marketing', 'aria-live': 'polite' });
+  const html = (key, text, href, conditional = {}) => ({
+    key, type: 'htmlelement', tag: 'p', className: 'reg-consent-text', content: withLink(text, href), conditional,
+  });
+  const components = [];
   if (config.terms && terms) {
-    const input = create('input', {
-      type: 'checkbox', name: 'EventTerms', value: 'yes', required: true, id: 'reg-EventTerms', 'aria-describedby': 'reg-EventTerms-error',
+    components.push({
+      key: 'EventTerms', type: 'checkbox', input: true, label: withLink(terms.text, config.terms), validate: { required: true },
     });
-    const text = withLink(terms.text, config.terms);
-    text.classList.add('is-required');
-    const label = create('label', { class: 'reg-choice' }, input, text);
-    fieldset.append(create('div', { class: 'reg-field is-wide', 'data-field': 'EventTerms', 'data-required': 'true' }, label, create('p', { class: 'reg-error', id: 'reg-EventTerms-error', 'aria-live': 'polite' })));
   }
-  fieldset.append(marketing);
-  if (notice) fieldset.append(create('p', { class: 'reg-consent-text' }, withLink(notice.text, notice.document)));
-  return { fieldset, marketing };
+  if (marketing) {
+    components.push(
+      {
+        key: SAP_CONSENT, type: 'checkbox', input: true, label: withLink(marketing.text, marketing.document), conditional: whenRule(rules, 'checkbox'),
+      },
+      html('channelsText', marketing['channels-text'], marketing.document, whenRule(rules, 'channels')),
+      {
+        key: 'communicationChannels',
+        type: 'selectboxes',
+        input: true,
+        inline: true,
+        hideLabel: true,
+        label: plain(marketing['channels-text']),
+        values: [{ value: 'email', label: t('email') }, { value: 'phone', label: t('phone') }],
+        conditional: whenRule(rules, 'channels'),
+      },
+    );
+  }
+  if (notice) components.push(html('privacyNotice', notice.text, notice.document));
+  return {
+    key: 'group_consent', type: 'fieldset', legend: t('consent'), customClass: 'reg-consent', components,
+  };
 }
 
-const plain = (text) => text?.replace(/\[([^\]]+)\]/g, '$1');
+function buildSchema(sheets, ctx) {
+  const components = [];
+  const groups = new Map();
+  (sheets.fields || sheets.data || []).forEach((field) => {
+    const component = toComponent(field, sheets, ctx.lang);
+    if (field.type === 'hidden' || !field.group) {
+      components.push(component);
+      return;
+    }
+    if (!groups.has(field.group)) {
+      const fieldset = {
+        key: `group_${groups.size}`, type: 'fieldset', legend: field.group, components: [],
+      };
+      groups.set(field.group, fieldset);
+      components.push(fieldset);
+    }
+    groups.get(field.group).components.push(component);
+  });
+  components.push(consentComponents(ctx));
+  components.push({
+    key: 'submit', type: 'button', action: 'submit', label: ctx.t('submit'), customClass: 'reg-submit',
+  });
+  return { display: 'form', components };
+}
 
-function buildRecord(form, ctx) {
-  const { config, consent, lang, termsRow } = ctx;
-  const { EventTerms, communicationChannels = [], ...answers } = getValues(form);
-  delete answers[SAP_CONSENT];
-  const rule = form.querySelector('.reg-marketing').dataset.rule || 'none';
-  const channels = rule === 'channels' ? communicationChannels : [];
+// Form.io stores checkbox lists as { value: true/false }; the record lists the ticked values.
+const ticked = (val) => Object.keys(val).filter((k) => val[k]);
+const isChoice = (val) => val && typeof val === 'object' && !Array.isArray(val);
+
+function buildRecord(data, ctx) {
+  const {
+    config, rules, consents, lang,
+  } = ctx;
+  const consent = pickLocale(consents, SAP_CONSENT, lang);
+  const termsRow = pickLocale(consents, 'EventTerms', lang);
+  const answers = Object.fromEntries(Object.entries(data)
+    .filter(([k]) => !CONSENT_KEYS.includes(k))
+    .map(([k, v]) => [k, isChoice(v) ? ticked(v) : v]));
+  const rule = data.country ? ruleOf(rules, data.country) : 'none';
   const marketing = {
     consentName: SAP_CONSENT,
     consentType: consent?.type,
@@ -223,20 +192,21 @@ function buildRecord(form, ctx) {
     countryRule: rule,
     shown: rule !== 'none',
   };
-  if (rule !== 'none') {
-    marketing.value = rule === 'channels' ? channels.length > 0 : !!form.elements[SAP_CONSENT]?.checked;
+  if (rule !== 'none' && consent) {
+    const channels = rule === 'channels' ? ticked(data.communicationChannels || {}) : [];
+    marketing.value = rule === 'channels' ? channels.length > 0 : !!data[SAP_CONSENT];
     marketing.channels = channels;
     marketing.text = plain(rule === 'channels' ? consent['channels-text'] : consent.text);
     marketing.documentUrl = consent.document;
     marketing.statementUrl = consent.statement;
   }
-  const consents = [marketing];
+  const records = [marketing];
   if (config.terms) {
-    consents.unshift({
+    records.unshift({
       consentName: 'EventTerms',
       consentType: termsRow?.type || 'EventTnC',
       version: config['terms-version'],
-      value: EventTerms === 'yes',
+      value: data.EventTerms === true,
       text: plain(termsRow?.text),
       documentUrl: config.terms,
     });
@@ -245,10 +215,10 @@ function buildRecord(form, ctx) {
     eventId: config['event-id'],
     submittedAt: new Date().toISOString(),
     locale: lang,
-    country: answers.country,
+    country: data.country,
     page: window.location.href.split('#')[0],
     answers,
-    consents,
+    consents: records,
   };
 }
 
@@ -256,66 +226,53 @@ export default async function init(el) {
   const config = readConfig(el);
   const lang = getConfig().locale?.lang || document.documentElement.lang || 'en';
   el.replaceChildren();
-  let form;
+  let sheets;
   let central;
   try {
-    [form, central] = await Promise.all([getSheets(config.fields), getSheets(config.consents)]);
+    [sheets, central] = await Promise.all([
+      getSheets(config.fields),
+      getSheets(config.consents),
+      loadStyle(`${FORMIO}formio.form.min.css`),
+      loadScript(`${FORMIO}formio.form.min.js`),
+    ]);
   } catch (e) {
     getConfig().log?.(e, el);
     return;
   }
-  const labels = Object.fromEntries((form.labels || []).map((r) => [r.key, r.text]));
+  const labels = Object.fromEntries((sheets.labels || []).map((r) => [r.key, r.text]));
   const t = (key) => labels[key] || LABELS[key];
-  const consents = central.consents || [];
   const ctx = {
-    config,
-    lang,
-    t,
-    consents,
-    rules: central.countries || [],
-    consent: pickLocale(consents, SAP_CONSENT, lang),
-    termsRow: pickLocale(consents, 'EventTerms', lang),
+    config, lang, t, consents: central.consents || [], rules: central.countries || [],
   };
 
-  const formEl = create('form', { class: 'reg-form', novalidate: true });
-  const groups = new Map();
-  (form.fields || form.data || []).forEach((field) => {
-    const node = buildField(field, form, lang);
-    if (field.type === 'hidden') {
-      formEl.append(node);
-      return;
-    }
-    const name = field.group || '';
-    if (!groups.has(name)) {
-      const fieldset = create('fieldset', { class: 'reg-group' }, name && create('legend', {}, name));
-      groups.set(name, fieldset);
-      formEl.append(fieldset);
-    }
-    groups.get(name).append(node);
-  });
-  const { fieldset, marketing } = buildConsents(ctx);
-  formEl.append(fieldset, create('button', { type: 'submit', class: 'reg-submit' }, t('submit')));
+  if (config.note) el.append(create('p', { class: 'reg-note', role: 'status' }, config.note));
+  const container = create('div', { class: 'reg-form' });
+  el.append(container);
 
-  const { country } = formEl.elements;
-  const refreshMarketing = () => buildMarketing(marketing, country?.value, ctx);
-  country?.addEventListener('change', refreshMarketing);
-  formEl.addEventListener('change', () => applyConditions(formEl));
-  // Floats the label onto the border once a field has a value.
-  const markValue = ({ target }) => target.closest('.reg-float')?.classList.toggle('has-value', !!target.value);
-  formEl.addEventListener('input', markValue);
-  formEl.addEventListener('change', markValue);
-  formEl.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (!validate(formEl, t)) return;
-    const record = buildRecord(formEl, ctx);
+  // The site's security rules forbid evaluating text as code, so Form.io runs in its
+  // "no eval" mode: plain text substitution only, no custom JavaScript in forms.
+  const { Formio } = window;
+  Formio.Evaluator.noeval = true;
+  const form = await Formio.createForm(container, buildSchema(sheets, ctx), {
+    language: lang,
+    noAlerts: true,
+    i18n: { [lang]: { required: t('required'), invalid_email: t('invalid'), pattern: t('invalid') } },
+  });
+
+  // Floats a field's label onto the border once the field has a value (SAP's form style).
+  const markValues = () => container.querySelectorAll('.form-control').forEach((input) => {
+    input.closest('.formio-component')?.classList.toggle('has-value', !!input.value);
+  });
+  form.on('render', markValues);
+  form.on('change', markValues);
+  container.addEventListener('input', markValues);
+  markValues();
+
+  form.on('submit', ({ data }) => {
+    const record = buildRecord(data, ctx);
     el.dispatchEvent(new CustomEvent('registration:submit', { bubbles: true, detail: record }));
     const heading = create('h2', { tabindex: -1 }, t('thanks'));
     el.replaceChildren(create('div', { class: 'reg-done', role: 'status' }, heading, create('p', {}, t('thanks-text')), create('pre', { class: 'reg-record' }, JSON.stringify(record, null, 2))));
     heading.focus();
   });
-
-  if (config.note) el.append(create('p', { class: 'reg-note', role: 'status' }, config.note));
-  el.append(formEl);
-  applyConditions(formEl);
-  refreshMarketing();
 }
