@@ -1,4 +1,15 @@
 /* Styles Form.io's markup to match SAP's registration form on events.sap.com. */
+
+/* SAP's 72 font (variable, weights 100–900) from the UDEX design tokens package
+   (@sapudex/design-tokens 2.64.0), served from our own site. Same file SAP's forms use. */
+@font-face {
+  font-family: "72 Brand Variable";
+  src: url("../../styles/fonts/udex/72BrandVariable_Th-Blk.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 .registration {
   --reg-text: #223548;
   --reg-label: #475e75;
@@ -258,6 +269,15 @@
       outline: 2px solid var(--reg-ring);
       outline-offset: 2px;
     }
+
+    /* SAP's form shows errors on the fields only: no ✗/✓ on the button, no summary line */
+    &::after {
+      content: none;
+    }
+  }
+
+  .formio-component-submit .help-block {
+    display: none;
   }
 
   .reg-done h2 {
