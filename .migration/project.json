@@ -1,0 +1,9 @@
+{
+  "sites": {
+    "eds-tutorial": {
+      "previewOrg": "payal-acc",
+      "previewSite": "eds-tutorial",
+      "contentHostUrl": "https://content.da.live/payal-acc/eds-tutorial/"
+    }
+  }
+}
