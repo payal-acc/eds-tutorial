@@ -35,7 +35,8 @@ function readConfig(el) {
     const [key, val] = row.children;
     if (!key || !val) return acc;
     const name = key.textContent.trim().toLowerCase().replaceAll(' ', '-');
-    acc[name] = val.querySelector('a')?.href || val.textContent.trim();
+    // Edge Delivery rewrites authored '.json' links to '-json'
+    acc[name] = val.querySelector('a')?.href.replace(/-json$/, '.json') || val.textContent.trim();
     return acc;
   }, {});
 }
