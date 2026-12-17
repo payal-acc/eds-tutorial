@@ -1,8 +1,6 @@
-import { getConfig, getMetadata, ifLocalStorage } from '../../scripts/ak.js';
-import { loadFragment } from '../fragment/fragment.js';
+import { getMetadata, ifLocalStorage } from '../../scripts/ak.js';
 import { setColorScheme } from '../section-metadata/section-metadata.js';
-
-const { locale } = getConfig();
+import loadLocalizedFragment from '../../scripts/utils/localized-chrome.js';
 
 const HEADER_PATH = '/fragments/nav/header';
 
@@ -61,7 +59,7 @@ function decorateLanguage(btn) {
     if (!menu) {
       const content = document.createElement('div');
       content.classList.add('block-content');
-      const fragment = await loadFragment(`${locale.prefix}${HEADER_PATH}/languages`);
+      const fragment = await loadLocalizedFragment(`${HEADER_PATH}/languages`);
       menu = document.createElement('div');
       menu.className = 'language menu';
       menu.append(fragment);
@@ -309,7 +307,7 @@ export default async function init(el) {
   const headerMeta = getMetadata('header-source');
   const path = headerMeta || HEADER_PATH;
   try {
-    const fragment = await loadFragment(`${locale.prefix}${path}`);
+    const fragment = await loadLocalizedFragment(path);
     fragment.classList.add('header-content');
     el.append(fragment);
     decorateHeaderContent(el);

@@ -1,5 +1,5 @@
-import { getConfig, getMetadata } from '../../scripts/ak.js';
-import { loadFragment } from '../fragment/fragment.js';
+import { getMetadata } from '../../scripts/ak.js';
+import loadLocalizedFragment from '../../scripts/utils/localized-chrome.js';
 
 const FOOTER_PATH = '/fragments/nav/footer';
 
@@ -8,11 +8,10 @@ const FOOTER_PATH = '/fragments/nav/footer';
  * @param {Element} el The footer element
  */
 export default async function init(el) {
-  const { locale } = getConfig();
   const footerMeta = getMetadata('footer-source');
   const path = footerMeta || FOOTER_PATH;
   try {
-    const fragment = await loadFragment(`${locale.prefix}${path}`);
+    const fragment = await loadLocalizedFragment(path);
     fragment.classList.add('footer-content');
 
     const sections = [...fragment.querySelectorAll('.section')];
